@@ -731,7 +731,11 @@ const notify = async (notice) => {
     console.log('⚠️  无通知内容，跳过推送')
     return
   }
-  const options = String(process.env.NOTIFY).split('\n').filter(Boolean)
+  // 多渠道路径：换行分隔，也支持 ;;/&& 这种单行写法（.env.local 一行一个变量，写不了换行）
+  const options = String(process.env.NOTIFY)
+    .split(/\r?\n|;;/)
+    .map((s) => s.trim())
+    .filter(Boolean)
   console.log(`📋 共配置 ${options.length} 个通知渠道`)
   for (const [idx, option] of options.entries()) {
     const channelNo = idx + 1
@@ -744,21 +748,47 @@ const notify = async (notice) => {
         notice.forEach((line) => console.log(line))
         console.log('————————————————————————')
         console.log(`[通知 ${channelNo}] ✅ 控制台输出完成`)
+      } else if (option.startsWith('wxpusher-spt:')) {
+        // 极简推送：扫码拿 SPT 即可，不用建应用、不用查 UID。
+        // 只给自己发消息时最省事；多人/群发请用标准推送（wxpusher:）。
+        channelType = 'WxPusher(极简推送)'
+        console.log(`\n[通知 ${channelNo}] 正在推送至 ${channelType}`)
+        const spt = option.slice('wxpusher-spt:'.length).trim()
+        if (!spt) throw new Error('SPT 为空，格式应为 wxpusher-spt:{SPT_xxx}')
+        console.log(`[通知 ${channelNo}] SPT: ${mask(spt)}`)
+        const res = await fetch(`https://wxpusher.zjiecode.com/api/send/message/simple-push`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            spt: spt,
+            summary: notice[0],
+            // Markdown 单换行不生效，用「两空格 + 换行」才是硬换行
+            content: notice.join('  \n'),
+            contentType: 3,
+          }),
+        })
+        const result = await res.json()
+        console.log(`[通知 ${channelNo}] 接口完整响应: ${JSON.stringify(result)}`)
+        if (result.code !== 1000) throw new Error(`${result.msg} (code=${result.code})`)
+        console.log(`[通知 ${channelNo}] ✅ WxPusher 极简推送成功`)
       } else if (option.startsWith('wxpusher:')) {
         channelType = 'WxPusher'
         console.log(`\n[通知 ${channelNo}] 正在推送至 ${channelType}`)
         const parts = option.split(':')
         const appToken = parts[1]
-        const uids = parts.slice(2)
+        const uids = parts.slice(2).filter(Boolean)
         console.log(`[通知 ${channelNo}] appToken: ${mask(appToken)}`)
         console.log(`[通知 ${channelNo}] 推送UID数量: ${uids.length}`)
+        if (!appToken) throw new Error('appToken 为空，格式应为 wxpusher:{AT_xxx}:{UID_xxx}')
+        if (!uids.length) throw new Error('UID 为空，格式应为 wxpusher:{AT_xxx}:{UID_xxx}')
         const res = await fetch(`https://wxpusher.zjiecode.com/api/send/message`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             appToken: appToken,
             summary: notice[0],
-            content: notice.join('<br>'),
+            // Markdown 单换行不生效，用「两空格 + 换行」才是硬换行
+            content: notice.join('  \n'),
             contentType: 3,
             uids: uids,
           }),
@@ -1022,8 +1052,22 @@ const main = async () => {
 }
 
 const isWatchdog = process.argv.includes('--watchdog')
+// 只测通知通道，不做签到：node local.js --test-notify
+// 用于验证 appToken / SPT / webhook 是否可用，避免"配错了却要等到明天才发现"
+const isTestNotify = process.argv.includes('--test-notify')
 
-if (isWatchdog) {
+if (isTestNotify) {
+  const now = new Date(Date.now() + BEIJING_OFFSET_MS).toISOString()
+  const stamp = `${now.slice(0, 10)} ${now.slice(11, 16)}`
+  notify([
+    `🧪 通知通道自测（${stamp}）`,
+    `本机: ${process.platform}`,
+    '收到这条即代表通道可用，无需再等签到结果。',
+  ]).catch((err) => {
+    console.error('❌ 自测推送失败:', err)
+    process.exit(1)
+  })
+} else if (isWatchdog) {
   watchdog().catch((err) => {
     console.error('❌ 核查任务未捕获错误:', err)
     process.exit(1)
