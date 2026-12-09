@@ -230,11 +230,12 @@ GLaDOS 的登录态由多个 Cookie 共同组成，各字段作用如下：
 
 1. 如需推送通知, 可配置 Secret `NOTIFY`, 已支持:
     1. [WxPusher][wxpusher]: 格式 `wxpusher:{token}:{uid}`
+    1. [WxPusher 极简推送][wxpusher]: 格式 `wxpusher-spt:{SPT}`, 扫码即得, 免建应用免查 UID, 只能推给自己
     1. [PushPlus][pushplus]: 格式 `pushplus:{token}`
     1. [Bark][finbbark]: 格式 `bark:{key}`
     1. [企业微信][qyweixin]: 格式 `qyweixin:{key}`
     1. Console: 格式 `console:log`, 作为日志输出, 一般用于调试
-    1. 如需配置多个, 可以写为多行, 每行写一个
+    1. 如需配置多个, 可以写为多行, 每行写一个; 受限于 `.env` 一行一个变量, 也可用 `;;` 分隔写在同一行
 
 1. 注意: Cookie 以及接口输出数据, 包含帐号敏感信息, 因此不要随意公开
 
@@ -256,6 +257,9 @@ GLaDOS 的登录态由多个 Cookie 共同组成，各字段作用如下：
 | 防跨零点 | 旧 `cron` 16:50 叠加 8.2 小时长尾延迟会落到次日 01:02，一跨零点就变成「今天漏签、明天顶掉」；新方案最晚落点压在 23:xx，`job` 超时同步放宽到 360 分钟以容纳守候 |
 | 协议修复 | 2026-11-07 同步官方 challenge/proof 签到协议，修复旧脚本请求成功但只得 1 分的问题 |
 | 协议监测 | 新增 `guard.js` / `guard.yml`，每日检测官方计分规则与签到协议变化并告警 |
+| 通知渠道 | 新增 WxPusher 极简推送 `wxpusher-spt:{SPT}`：扫码即得 SPT，不必建应用、不必查 UID；仅能推给自己，适合个人单账号场景 |
+| 通知自测 | 新增 `--test-notify`：只测通道不做签到，避免"配错了却要等到签到那天才发现" |
+| 多渠道路径 | `NOTIFY` 除多行外，支持用 `;;` 写在同一行（`.env` 一行一个变量，无法换行）；WxPusher 正文改用 Markdown 硬换行（两空格 + 换行），修掉正文挤成一段的问题 |
 
 ---
 
